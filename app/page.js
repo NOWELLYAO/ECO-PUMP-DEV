@@ -175,6 +175,8 @@ export default function Page() {
   const [currentId, setCurrentId] = useState(null); // document de la bibliothèque actuellement ouvert
   const [q, setQ] = useState("");                    // recherche
   const [filt, setFilt] = useState("TOUS");          // TOUS | DEVIS | FACTURE
+  const [drawer, setDrawer] = useState(false);       // panneau « Mes documents » ouvert ?
+  const searchRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -207,6 +209,15 @@ export default function Page() {
       else localStorage.removeItem("ecopump_current_v1");
     } catch (e) {}
   }, [currentId, ready]);
+
+  // Panneau « Mes documents » : focus sur la recherche à l'ouverture, Échap pour fermer
+  useEffect(() => {
+    if (!drawer) return;
+    const t = setTimeout(() => searchRef.current && searchRef.current.focus(), 150);
+    const onKey = (e) => { if (e.key === "Escape") setDrawer(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey); };
+  }, [drawer]);
 
   const up = (patch) => setS((s) => ({ ...s, ...patch }));
   const upClient = (k, v) => setS((s) => ({ ...s, client: { ...s.client, [k]: v } }));
@@ -299,7 +310,9 @@ export default function Page() {
 
   const confirmLeave = () => !(current && dirty) || window.confirm("Le document ouvert a des modifications non enregistrées. Continuer quand même ?");
   const openEntry = (e) => {
-    if (e.id === currentId || !confirmLeave()) return;
+    if (e.id === currentId) { setDrawer(false); return; }
+    if (!confirmLeave()) return;
+    setDrawer(false);
     setS({ ...blank(), ...e.doc }); setCurrentId(e.id); flashMsg("Document ouvert — vous pouvez le modifier");
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -374,6 +387,7 @@ export default function Page() {
         ) : (
           <span className="state warn">● Nouveau — non enregistré</span>
         )}
+        <button onClick={() => setDrawer(true)}>📂 Mes documents{library.length ? " (" + library.length + ")" : ""}</button>
         <button onClick={newDoc}>Nouveau</button>
         <button onClick={() => duplicate(S)} title="Créer une copie de ce document avec un nouveau numéro">Dupliquer</button>
         {S.type === "DEVIS" ? (
@@ -383,47 +397,54 @@ export default function Page() {
         <button className="primary" onClick={() => { document.title = number; window.print(); }}>Imprimer / PDF</button>
       </header>
 
+      {/* ========== Panneau « Mes documents » ========== */}
+      {drawer ? <div className="backdrop no-print" onClick={() => setDrawer(false)} /> : null}
+      <aside className={"drawer no-print" + (drawer ? " open" : "")} aria-label="Mes documents" aria-hidden={!drawer}>
+              <div className="drawhead">
+                <h2>Mes documents <em>({library.length})</em></h2>
+                <button className="drawclose" onClick={() => setDrawer(false)} aria-label="Fermer">×</button>
+              </div>
+              {library.length === 0 ? (
+                <p className="sub">Aucun document enregistré. Chaque document imprimé est enregistré automatiquement ; vous pouvez aussi cliquer « 💾 Enregistrer ».</p>
+              ) : (
+                <>
+                  <div className="fld" style={{ marginBottom: 8 }}>
+                    <input ref={searchRef} type="search" placeholder="Rechercher : client, n°, référence, désignation…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un document" />
+                  </div>
+                  <div className="seg small" role="group" aria-label="Filtrer">
+                    {[["TOUS", "Tous"], ["DEVIS", "Devis"], ["FACTURE", "Factures"]].map(([k, l]) => (
+                      <button key={k} aria-pressed={filt === k} onClick={() => setFilt(k)}>
+                        {l} ({k === "TOUS" ? library.length : library.filter((e) => e.type === k).length})
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lib">
+                    {shown.length === 0 ? <p className="sub">Aucun résultat.</p> : null}
+                    {shown.map((e) => (
+                      <div className={"librow" + (e.id === currentId ? " on" : "")} key={e.id}>
+                        <button className="libopen" onClick={() => openEntry(e)} title="Ouvrir et modifier ce document">
+                          <b><span className={"tag " + (e.type === "FACTURE" ? "f" : "d")}>{e.type === "FACTURE" ? "FACT" : "DEVIS"}</span>{e.number}</b>
+                          <span>{(e.client || "—")} · {frDate(e.date)} · {money(e.total)} {e.currency || ""}</span>
+                        </button>
+                        <button className="libact" onClick={() => { duplicate(e.doc); setDrawer(false); }} title="Dupliquer (nouveau n°)">⧉</button>
+                        <button className="libdel" onClick={() => delEntry(e)} title="Supprimer">×</button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="tools">
+                <button onClick={exportLib}>Exporter la sauvegarde</button>
+                <label className="imp">Importer
+                  <input type="file" accept="application/json" hidden onChange={(e) => e.target.files[0] && importLib(e.target.files[0])} />
+                </label>
+              </div>
+      </aside>
+
       <div className="wrap">
         {/* ========== Éditeur ========== */}
         <section className="panel no-print" aria-label="Éditeur">
-          <h2>Devis & factures enregistrés <em>({library.length})</em></h2>
-          {library.length === 0 ? (
-            <p className="sub">Aucun document enregistré. Chaque document imprimé est enregistré automatiquement ; vous pouvez aussi cliquer « 💾 Enregistrer ».</p>
-          ) : (
-            <>
-              <div className="fld" style={{ marginBottom: 8 }}>
-                <input type="search" placeholder="Rechercher : client, n°, référence, désignation…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un document" />
-              </div>
-              <div className="seg small" role="group" aria-label="Filtrer">
-                {[["TOUS", "Tous"], ["DEVIS", "Devis"], ["FACTURE", "Factures"]].map(([k, l]) => (
-                  <button key={k} aria-pressed={filt === k} onClick={() => setFilt(k)}>
-                    {l} ({k === "TOUS" ? library.length : library.filter((e) => e.type === k).length})
-                  </button>
-                ))}
-              </div>
-              <div className="lib">
-                {shown.length === 0 ? <p className="sub">Aucun résultat.</p> : null}
-                {shown.map((e) => (
-                  <div className={"librow" + (e.id === currentId ? " on" : "")} key={e.id}>
-                    <button className="libopen" onClick={() => openEntry(e)} title="Ouvrir et modifier ce document">
-                      <b><span className={"tag " + (e.type === "FACTURE" ? "f" : "d")}>{e.type === "FACTURE" ? "FACT" : "DEVIS"}</span>{e.number}</b>
-                      <span>{(e.client || "—")} · {frDate(e.date)} · {money(e.total)} {e.currency || ""}</span>
-                    </button>
-                    <button className="libact" onClick={() => duplicate(e.doc)} title="Dupliquer (nouveau n°)">⧉</button>
-                    <button className="libdel" onClick={() => delEntry(e)} title="Supprimer">×</button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-          <div className="tools">
-            <button onClick={exportLib}>Exporter la sauvegarde</button>
-            <label className="imp">Importer
-              <input type="file" accept="application/json" hidden onChange={(e) => e.target.files[0] && importLib(e.target.files[0])} />
-            </label>
-          </div>
-
-          <h2 style={{ marginTop: 18 }}>Document</h2>
+          <h2>Document</h2>
           <div className="seg" role="group" aria-label="Type de document">
             <button aria-pressed={S.type === "DEVIS"} onClick={() => up({ type: "DEVIS" })}>Devis</button>
             <button aria-pressed={S.type === "FACTURE"} onClick={() => up({ type: "FACTURE" })}>Facture</button>

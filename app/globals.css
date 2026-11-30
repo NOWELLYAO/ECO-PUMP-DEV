@@ -183,3 +183,16 @@ table.lines td{padding:4px 8px;border-bottom:1px solid #eef3f7;vertical-align:to
 .visa.t .v-sign{top:29mm}
 .v-date{position:absolute;right:4mm;bottom:2mm;font-family:'Caveat',cursive;font-size:24px;color:#3b3fa8;transform:rotate(-14deg);transform-origin:right bottom}
 @media(max-width:900px){.visa{width:60%}.v-tampon,.v-sign{width:90%}}
+
+/* panneau « Mes documents » */
+.backdrop{position:fixed;inset:0;background:rgba(10,20,30,.38);z-index:40}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(440px,92vw);background:var(--panel);border-right:1px solid var(--line);
+  z-index:50;padding:16px max(16px,env(safe-area-inset-left,0px)) 16px 16px;display:flex;flex-direction:column;
+  transform:translateX(-105%);transition:transform .22s ease;box-shadow:8px 0 30px rgba(10,30,50,.18);visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer h2{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0}
+.drawer h2 em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:500}
+.drawhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.drawclose{border:1px solid var(--line);background:var(--panel-2);color:var(--fg);border-radius:9px;width:36px;height:36px;font-size:1.2rem;cursor:pointer}
+.drawer .lib{flex:1;max-height:none;min-height:0}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
