@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 /* ====== Société ECO PUMP AFRIK (en-tête officiel) ====== */
 const COMPANY = {
@@ -140,10 +140,14 @@ const SAMPLE = {
 
 export default function Page() {
   const [S, setS] = useState(blank());
+  const saveRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [stampTime, setStampTime] = useState("");
   const [library, setLibrary] = useState([]);
   const [flash, setFlash] = useState("");
+  const [currentId, setCurrentId] = useState(null); // document de la bibliothèque actuellement ouvert
+  const [q, setQ] = useState("");                    // recherche
+  const [filt, setFilt] = useState("TOUS");          // TOUS | DEVIS | FACTURE
 
   useEffect(() => {
     try {
@@ -151,6 +155,8 @@ export default function Page() {
       if (r) setS({ ...blank(), ...JSON.parse(r) });
       const lib = localStorage.getItem("ecopump_library_v1");
       if (lib) setLibrary(JSON.parse(lib));
+      const cid = localStorage.getItem("ecopump_current_v1");
+      if (cid) setCurrentId(Number(cid) || null);
     } catch (e) {}
     const d = new Date();
     setStampTime(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2));
@@ -167,6 +173,14 @@ export default function Page() {
     try { localStorage.setItem("ecopump_library_v1", JSON.stringify(library)); } catch (e) {}
   }, [library, ready]);
 
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      if (currentId) localStorage.setItem("ecopump_current_v1", String(currentId));
+      else localStorage.removeItem("ecopump_current_v1");
+    } catch (e) {}
+  }, [currentId, ready]);
+
   const up = (patch) => setS((s) => ({ ...s, ...patch }));
   const upClient = (k, v) => setS((s) => ({ ...s, client: { ...s.client, [k]: v } }));
   const upModal = (k, v) => setS((s) => ({ ...s, modal: { ...s.modal, [k]: v } }));
@@ -178,6 +192,18 @@ export default function Page() {
       return { ...s, items };
     });
   const addItem = () => setS((s) => ({ ...s, items: [...s.items, newItem()] }));
+  // Insère une ligne vide juste après la ligne i (i = -1 → tout en haut)
+  const insertItem = (i) =>
+    setS((s) => { const items = [...s.items]; items.splice(i + 1, 0, newItem()); return { ...s, items }; });
+  // Déplace la ligne i d'un cran vers le haut (dir = -1) ou vers le bas (dir = +1)
+  const moveItem = (i, dir) =>
+    setS((s) => {
+      const j = i + dir;
+      if (j < 0 || j >= s.items.length) return s;
+      const items = [...s.items];
+      [items[i], items[j]] = [items[j], items[i]];
+      return { ...s, items };
+    });
   const delItem = (i) =>
     setS((s) => {
       const items = s.items.filter((_, j) => j !== i);
@@ -198,7 +224,7 @@ export default function Page() {
   // document juste avant d'imprimer, puis on rétablit le titre normal ensuite.
   useEffect(() => {
     const base = "Devis & Factures — ECO PUMP AFRIK";
-    const onBefore = () => { document.title = number; };
+    const onBefore = () => { document.title = number; saveRef.current && saveRef.current(true); };
     const onAfter = () => { document.title = base; };
     window.addEventListener("beforeprint", onBefore);
     window.addEventListener("afterprint", onAfter);
@@ -211,18 +237,70 @@ export default function Page() {
     titre(enLettres(ttc)) + " " + (cur.replace("F CFA", "Francs CFA").replace("FCFA", "Francs CFA") || "Francs CFA");
 
   // ----- Bibliothèque de documents (enregistrés dans ce navigateur) -----
-  const flashMsg = (m) => { setFlash(m); setTimeout(() => setFlash(""), 1800); };
-  const saveToLibrary = () => {
-    const entry = { id: Date.now(), number, type: S.type, date: S.date, client: S.client.name, total: ttc, doc: S };
+  const flashMsg = (m) => { setFlash(m); setTimeout(() => setFlash(""), 2200); };
+  const numberOf = (d) => {
+    const sfx = suffixFromName(d.client && d.client.name);
+    return (d.type === "FACTURE" ? "FACT" : "DEV") + "-" + ddmmyy(d.date) + "-" + String(d.seq).padStart(2, "0") + (sfx ? "-" + sfx : "");
+  };
+  // Prochain n° de séquence libre pour un type + une date (évite les doublons de numéro)
+  const nextSeq = (type, date, lib = library) => {
+    const same = lib.filter((e) => e.type === type && e.date === date).map((e) => Number(e.doc && e.doc.seq) || 0);
+    return same.length ? Math.max(...same) + 1 : 1;
+  };
+  const current = library.find((e) => e.id === currentId) || null;
+  const dirty = current ? JSON.stringify(current.doc) !== JSON.stringify(S) : true;
+
+  // Enregistre le document : met à jour celui qui est ouvert, sinon crée une nouvelle fiche.
+  const saveToLibrary = (silent) => {
+    const now = Date.now();
+    const id = current ? current.id : (library.find((e) => e.number === number) || {}).id || now;
+    const entry = { id, number, type: S.type, date: S.date, client: S.client.name, total: ttc, currency: cur, updated: now, doc: S };
     setLibrary((lib) => {
-      const i = lib.findIndex((e) => e.number === number);
-      if (i >= 0) { const c = [...lib]; c[i] = { ...entry, id: lib[i].id }; return c; }
+      const i = lib.findIndex((e) => e.id === id);
+      if (i >= 0) { const c = [...lib]; c[i] = entry; return c; }
       return [entry, ...lib];
     });
-    flashMsg("Enregistré ✓");
+    setCurrentId(id);
+    if (!silent) flashMsg("Enregistré ✓");
   };
-  const openEntry = (e) => { setS({ ...blank(), ...e.doc }); flashMsg("Document ouvert"); };
-  const delEntry = (id) => setLibrary((lib) => lib.filter((e) => e.id !== id));
+  saveRef.current = saveToLibrary;
+
+  const confirmLeave = () => !(current && dirty) || window.confirm("Le document ouvert a des modifications non enregistrées. Continuer quand même ?");
+  const openEntry = (e) => {
+    if (e.id === currentId || !confirmLeave()) return;
+    setS({ ...blank(), ...e.doc }); setCurrentId(e.id); flashMsg("Document ouvert — vous pouvez le modifier");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const newDoc = () => {
+    if (!confirmLeave()) return;
+    const b = blank(); setS({ ...b, seq: nextSeq(b.type, b.date) }); setCurrentId(null);
+  };
+  // Copie du document (ex. réutiliser un ancien devis) : nouvelle date, n° suivant, non lié à l'original
+  const duplicate = (src, asType) => {
+    if (!confirmLeave()) return;
+    const type = asType || src.type;
+    const date = today();
+    setS({ ...blank(), ...JSON.parse(JSON.stringify(src)), type, date, seq: nextSeq(type, date) });
+    setCurrentId(null);
+    flashMsg(asType === "FACTURE" && src.type === "DEVIS" ? "Facture créée à partir du devis — pensez à enregistrer" : "Copie créée — pensez à enregistrer");
+  };
+  const delEntry = (e) => {
+    if (!window.confirm("Supprimer définitivement " + e.number + " ?")) return;
+    setLibrary((lib) => lib.filter((x) => x.id !== e.id));
+    if (e.id === currentId) setCurrentId(null);
+  };
+
+  const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const shown = library
+    .filter((e) => filt === "TOUS" || e.type === filt)
+    .filter((e) => {
+      if (!q.trim()) return true;
+      const hay = norm([e.number, e.client, e.doc && e.doc.client && e.doc.client.contact, frDate(e.date),
+        ...((e.doc && e.doc.items) || []).map((it) => it.ref + " " + it.desig)].join(" "));
+      return norm(q).split(/\s+/).every((w) => hay.includes(w));
+    })
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updated || b.id) - (a.updated || a.id));
+
   const exportLib = () => {
     try {
       const blob = new Blob([JSON.stringify(library, null, 2)], { type: "application/json" });
@@ -240,7 +318,7 @@ export default function Page() {
         if (Array.isArray(data)) {
           setLibrary((prev) => {
             const map = new Map(prev.map((e) => [e.number, e]));
-            data.forEach((e) => map.set(e.number, e));
+            data.forEach((e) => { if (e && e.doc) map.set(e.number, { ...e, id: (map.get(e.number) || {}).id || e.id || Date.now() + Math.random() }); });
             return [...map.values()];
           });
           flashMsg("Sauvegarde importée ✓");
@@ -256,28 +334,52 @@ export default function Page() {
         <div className="brand">ECO PUMP AFRIK<span>Devis & Factures</span></div>
         <div className="sp" />
         {flash ? <span className="flash">{flash}</span> : null}
-        <button onClick={() => setS(blank())}>Nouveau</button>
-        <button onClick={saveToLibrary}>💾 Enregistrer</button>
+        {current ? (
+          <span className={"state" + (dirty ? " warn" : "")}>{dirty ? "● Modifié — non enregistré" : "✓ Enregistré"}</span>
+        ) : (
+          <span className="state warn">● Nouveau — non enregistré</span>
+        )}
+        <button onClick={newDoc}>Nouveau</button>
+        <button onClick={() => duplicate(S)} title="Créer une copie de ce document avec un nouveau numéro">Dupliquer</button>
+        {S.type === "DEVIS" ? (
+          <button onClick={() => duplicate(S, "FACTURE")} title="Créer une facture reprenant ce devis">→ Facture</button>
+        ) : null}
+        <button onClick={() => saveToLibrary()}>💾 Enregistrer</button>
         <button className="primary" onClick={() => { document.title = number; window.print(); }}>Imprimer / PDF</button>
       </header>
 
       <div className="wrap">
         {/* ========== Éditeur ========== */}
         <section className="panel no-print" aria-label="Éditeur">
-          <h2>Documents enregistrés <em>({library.length})</em></h2>
+          <h2>Devis & factures enregistrés <em>({library.length})</em></h2>
           {library.length === 0 ? (
-            <p className="sub">Aucun document enregistré. Cliquez « 💾 Enregistrer » en haut pour garder le document en cours et le rouvrir plus tard.</p>
+            <p className="sub">Aucun document enregistré. Chaque document imprimé est enregistré automatiquement ; vous pouvez aussi cliquer « 💾 Enregistrer ».</p>
           ) : (
-            <div className="lib">
-              {library.map((e) => (
-                <div className="librow" key={e.id}>
-                  <button className="libopen" onClick={() => openEntry(e)} title="Ouvrir ce document">
-                    <b>{e.number}</b><span>{(e.client || "—")} · {frDate(e.date)}</span>
+            <>
+              <div className="fld" style={{ marginBottom: 8 }}>
+                <input type="search" placeholder="Rechercher : client, n°, référence, désignation…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un document" />
+              </div>
+              <div className="seg small" role="group" aria-label="Filtrer">
+                {[["TOUS", "Tous"], ["DEVIS", "Devis"], ["FACTURE", "Factures"]].map(([k, l]) => (
+                  <button key={k} aria-pressed={filt === k} onClick={() => setFilt(k)}>
+                    {l} ({k === "TOUS" ? library.length : library.filter((e) => e.type === k).length})
                   </button>
-                  <button className="libdel" onClick={() => delEntry(e.id)} title="Supprimer">×</button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="lib">
+                {shown.length === 0 ? <p className="sub">Aucun résultat.</p> : null}
+                {shown.map((e) => (
+                  <div className={"librow" + (e.id === currentId ? " on" : "")} key={e.id}>
+                    <button className="libopen" onClick={() => openEntry(e)} title="Ouvrir et modifier ce document">
+                      <b><span className={"tag " + (e.type === "FACTURE" ? "f" : "d")}>{e.type === "FACTURE" ? "FACT" : "DEVIS"}</span>{e.number}</b>
+                      <span>{(e.client || "—")} · {frDate(e.date)} · {money(e.total)} {e.currency || ""}</span>
+                    </button>
+                    <button className="libact" onClick={() => duplicate(e.doc)} title="Dupliquer (nouveau n°)">⧉</button>
+                    <button className="libdel" onClick={() => delEntry(e)} title="Supprimer">×</button>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
           <div className="tools">
             <button onClick={exportLib}>Exporter la sauvegarde</button>
@@ -320,16 +422,20 @@ export default function Page() {
 
           <h2 style={{ marginTop: 6 }}>Articles <em>(n° Item auto : 10, 20, 30…)</em></h2>
           <div className="items">
+            <button className="ins" onClick={() => insertItem(-1)} title="Insérer une ligne en haut">+ Insérer une ligne ici</button>
             {S.items.map((it, i) => (
-              <div className="item" key={i}>
+              <Fragment key={i}>
+              <div className="item">
                 <div className="top">
                   <span className="ix">{(i + 1) * 10}</span>
                   <input value={it.ref} placeholder="Référence" aria-label="Réf" onChange={(e) => setItem(i, "ref", e.target.value)} />
+                  <button className="mv" title="Monter" aria-label="Monter la ligne" disabled={i === 0} onClick={() => moveItem(i, -1)}>↑</button>
+                  <button className="mv" title="Descendre" aria-label="Descendre la ligne" disabled={i === S.items.length - 1} onClick={() => moveItem(i, 1)}>↓</button>
                   <button className="del" title="Supprimer" onClick={() => delItem(i)}>×</button>
                 </div>
                 <div className="fld" style={{ margin: "0 0 8px" }}>
                   <span className="lbl">Désignation</span>
-                  <input value={it.desig} placeholder="Désignation de l'article" onChange={(e) => setItem(i, "desig", e.target.value)} />
+                  <textarea rows={2} value={it.desig} placeholder="Désignation de l'article" onChange={(e) => setItem(i, "desig", e.target.value)} />
                 </div>
                 <div className="grid3">
                   <div><span className="lbl">Qté</span>
@@ -340,9 +446,13 @@ export default function Page() {
                     <input type="number" step="0.1" value={it.remise} onChange={(e) => setItem(i, "remise", e.target.value)} /></div>
                 </div>
               </div>
+              {i < S.items.length - 1 ? (
+                <button className="ins" onClick={() => insertItem(i)} title={"Insérer une ligne entre " + (i + 1) * 10 + " et " + (i + 2) * 10}>+ Insérer une ligne ici</button>
+              ) : null}
+              </Fragment>
             ))}
           </div>
-          <button className="addbtn" onClick={addItem}>+ Ajouter un article</button>
+          <button className="addbtn" onClick={addItem}>+ Ajouter un article à la fin</button>
 
           <h2 style={{ marginTop: 16 }}>Totaux & modalités</h2>
           <div className="fld"><label htmlFor="reg">Régime fiscal</label>
@@ -409,7 +519,7 @@ export default function Page() {
                   <tr key={i}>
                     <td className="c">{(i + 1) * 10}</td>
                     <td>{it.ref}</td>
-                    <td>{it.desig}</td>
+                    <td style={{ whiteSpace: "pre-wrap" }}>{it.desig}</td>
                     <td className="num">{money(it.qte)}</td>
                     <td className="num">{money(it.pu)}</td>
                     <td className="c">{it.remise ? it.remise + "%" : ""}</td>

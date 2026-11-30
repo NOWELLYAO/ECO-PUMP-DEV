@@ -12,6 +12,10 @@ Application web qui génère des **devis** et **factures** avec l'en-tête offic
 - 🔤 **Montant en lettres** généré automatiquement (français, règles CFA)
 - 🖨️ Bouton **Imprimer / PDF** → format **A4** propre (via « Enregistrer au format PDF » de votre navigateur)
 - 💾 Sauvegarde automatique du brouillon dans le navigateur
+- 🗂️ **Historique des devis et factures** : chaque document imprimé est enregistré automatiquement ;
+  recherche (client, n°, référence, désignation), filtre Devis / Factures, réouverture pour modification
+- ⧉ **Dupliquer** un ancien document (nouveau n°, date du jour) et **→ Facture** pour transformer un devis en facture
+- ⤓ **Exporter / Importer** l'historique (fichier .json) pour le sauvegarder ou le passer sur un autre ordinateur
 - 🌙 Interface claire/sombre (le document reste toujours une feuille blanche)
 
 ---
