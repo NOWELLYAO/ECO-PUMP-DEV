@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 /* ====== Société ECO PUMP AFRIK (en-tête officiel) ====== */
 const COMPANY = {
@@ -192,6 +192,18 @@ export default function Page() {
       return { ...s, items };
     });
   const addItem = () => setS((s) => ({ ...s, items: [...s.items, newItem()] }));
+  // Insère une ligne vide juste après la ligne i (i = -1 → tout en haut)
+  const insertItem = (i) =>
+    setS((s) => { const items = [...s.items]; items.splice(i + 1, 0, newItem()); return { ...s, items }; });
+  // Déplace la ligne i d'un cran vers le haut (dir = -1) ou vers le bas (dir = +1)
+  const moveItem = (i, dir) =>
+    setS((s) => {
+      const j = i + dir;
+      if (j < 0 || j >= s.items.length) return s;
+      const items = [...s.items];
+      [items[i], items[j]] = [items[j], items[i]];
+      return { ...s, items };
+    });
   const delItem = (i) =>
     setS((s) => {
       const items = s.items.filter((_, j) => j !== i);
@@ -410,11 +422,15 @@ export default function Page() {
 
           <h2 style={{ marginTop: 6 }}>Articles <em>(n° Item auto : 10, 20, 30…)</em></h2>
           <div className="items">
+            <button className="ins" onClick={() => insertItem(-1)} title="Insérer une ligne en haut">+ Insérer une ligne ici</button>
             {S.items.map((it, i) => (
-              <div className="item" key={i}>
+              <Fragment key={i}>
+              <div className="item">
                 <div className="top">
                   <span className="ix">{(i + 1) * 10}</span>
                   <input value={it.ref} placeholder="Référence" aria-label="Réf" onChange={(e) => setItem(i, "ref", e.target.value)} />
+                  <button className="mv" title="Monter" aria-label="Monter la ligne" disabled={i === 0} onClick={() => moveItem(i, -1)}>↑</button>
+                  <button className="mv" title="Descendre" aria-label="Descendre la ligne" disabled={i === S.items.length - 1} onClick={() => moveItem(i, 1)}>↓</button>
                   <button className="del" title="Supprimer" onClick={() => delItem(i)}>×</button>
                 </div>
                 <div className="fld" style={{ margin: "0 0 8px" }}>
@@ -430,9 +446,13 @@ export default function Page() {
                     <input type="number" step="0.1" value={it.remise} onChange={(e) => setItem(i, "remise", e.target.value)} /></div>
                 </div>
               </div>
+              {i < S.items.length - 1 ? (
+                <button className="ins" onClick={() => insertItem(i)} title={"Insérer une ligne entre " + (i + 1) * 10 + " et " + (i + 2) * 10}>+ Insérer une ligne ici</button>
+              ) : null}
+              </Fragment>
             ))}
           </div>
-          <button className="addbtn" onClick={addItem}>+ Ajouter un article</button>
+          <button className="addbtn" onClick={addItem}>+ Ajouter un article à la fin</button>
 
           <h2 style={{ marginTop: 16 }}>Totaux & modalités</h2>
           <div className="fld"><label htmlFor="reg">Régime fiscal</label>
