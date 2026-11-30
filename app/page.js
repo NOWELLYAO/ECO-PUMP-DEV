@@ -100,6 +100,28 @@ const frDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-");
 const ddmmyy = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return d + m + y.slice(-2); };
 const suffixFromName = (name) =>
   (name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase();
+// Réduit une photo (max 600 px, JPEG) pour qu'elle tienne dans la mémoire du navigateur
+const compressImage = (file) =>
+  new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) return reject(new Error("not image"));
+    const r = new FileReader();
+    r.onerror = reject;
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const max = 600, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); // fond blanc (PNG transparents)
+        g.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
 const newItem = () => ({ ref: "", desig: "", qte: 1, pu: "", remise: "" });
 const num = (v) => Number(v) || 0;
 
@@ -141,6 +163,7 @@ const SAMPLE = {
 export default function Page() {
   const [S, setS] = useState(blank());
   const saveRef = useRef(null);
+  const [storageFull, setStorageFull] = useState(false);
   const [ready, setReady] = useState(false);
   const [stampTime, setStampTime] = useState("");
   const [library, setLibrary] = useState([]);
@@ -165,12 +188,12 @@ export default function Page() {
 
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem("ecopump_doc_v2", JSON.stringify(S)); } catch (e) {}
+    try { localStorage.setItem("ecopump_doc_v2", JSON.stringify(S)); } catch (e) { setStorageFull(true); }
   }, [S, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem("ecopump_library_v1", JSON.stringify(library)); } catch (e) {}
+    try { localStorage.setItem("ecopump_library_v1", JSON.stringify(library)); setStorageFull(false); } catch (e) { setStorageFull(true); }
   }, [library, ready]);
 
   useEffect(() => {
@@ -195,6 +218,11 @@ export default function Page() {
   // Insère une ligne vide juste après la ligne i (i = -1 → tout en haut)
   const insertItem = (i) =>
     setS((s) => { const items = [...s.items]; items.splice(i + 1, 0, newItem()); return { ...s, items }; });
+  // Ajoute / remplace l'image d'un article
+  const setItemImage = async (i, file) => {
+    try { const url = await compressImage(file); setItem(i, "img", url); }
+    catch (e) { flashMsg("Image illisible — choisissez un fichier JPG ou PNG"); }
+  };
   // Déplace la ligne i d'un cran vers le haut (dir = -1) ou vers le bas (dir = +1)
   const moveItem = (i, dir) =>
     setS((s) => {
@@ -334,6 +362,9 @@ export default function Page() {
         <div className="brand">ECO PUMP AFRIK<span>Devis & Factures</span></div>
         <div className="sp" />
         {flash ? <span className="flash">{flash}</span> : null}
+        {storageFull ? (
+          <span className="state warn" title="Supprimez d'anciens documents ou des images, ou exportez la sauvegarde">⚠ Mémoire du navigateur pleine — dernier enregistrement non gardé</span>
+        ) : null}
         {current ? (
           <span className={"state" + (dirty ? " warn" : "")}>{dirty ? "● Modifié — non enregistré" : "✓ Enregistré"}</span>
         ) : (
@@ -425,7 +456,11 @@ export default function Page() {
             <button className="ins" onClick={() => insertItem(-1)} title="Insérer une ligne en haut">+ Insérer une ligne ici</button>
             {S.items.map((it, i) => (
               <Fragment key={i}>
-              <div className="item">
+              <div
+                className="item"
+                onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+                onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); setItemImage(i, f); } }}
+              >
                 <div className="top">
                   <span className="ix">{(i + 1) * 10}</span>
                   <input value={it.ref} placeholder="Référence" aria-label="Réf" onChange={(e) => setItem(i, "ref", e.target.value)} />
@@ -444,6 +479,21 @@ export default function Page() {
                     <input type="number" value={it.pu} onChange={(e) => setItem(i, "pu", e.target.value)} /></div>
                   <div><span className="lbl">Remise %</span>
                     <input type="number" step="0.1" value={it.remise} onChange={(e) => setItem(i, "remise", e.target.value)} /></div>
+                </div>
+                <div className="imgrow">
+                  {it.img ? (
+                    <>
+                      <img src={it.img} alt={"Image article " + (i + 1) * 10} />
+                      <label className="imgbtn">Changer
+                        <input type="file" accept="image/*" hidden onChange={(e) => { e.target.files[0] && setItemImage(i, e.target.files[0]); e.target.value = ""; }} />
+                      </label>
+                      <button className="imgbtn danger" onClick={() => setItem(i, "img", "")}>Retirer l'image</button>
+                    </>
+                  ) : (
+                    <label className="imgbtn">📷 Ajouter une image
+                      <input type="file" accept="image/*" hidden onChange={(e) => { e.target.files[0] && setItemImage(i, e.target.files[0]); e.target.value = ""; }} />
+                    </label>
+                  )}
                 </div>
               </div>
               {i < S.items.length - 1 ? (
@@ -519,7 +569,10 @@ export default function Page() {
                   <tr key={i}>
                     <td className="c">{(i + 1) * 10}</td>
                     <td>{it.ref}</td>
-                    <td style={{ whiteSpace: "pre-wrap" }}>{it.desig}</td>
+                    <td>
+                      <div style={{ whiteSpace: "pre-wrap" }}>{it.desig}</div>
+                      {it.img ? <img className="artimg" src={it.img} alt="" /> : null}
+                    </td>
                     <td className="num">{money(it.qte)}</td>
                     <td className="num">{money(it.pu)}</td>
                     <td className="c">{it.remise ? it.remise + "%" : ""}</td>
