@@ -97,6 +97,8 @@ function titre(s) {
 const money = (n) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 const frDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return d + "/" + m + "/" + y; };
+// Date manuscrite sous la signature : JJ/MM/AA (ex. 26/10/26)
+const sigDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return d + "/" + m + "/" + y.slice(-2); };
 const ddmmyy = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return d + m + y.slice(-2); };
 const suffixFromName = (name) =>
   (name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase();
@@ -136,6 +138,8 @@ const blank = () => ({
   items: [newItem()],
   modal: { delai: "2-3 Mois date Commande", paiement: "60% Acompte - Solde à la Livraison" },
   note: "Nos commandes se veulent fermes et irrévocables",
+  tampon: false, // apposer le tampon ECO PUMP AFRIK
+  signer: false, // apposer la signature + la date du document
 });
 
 const SAMPLE = {
@@ -504,6 +508,13 @@ export default function Page() {
           </div>
           <button className="addbtn" onClick={addItem}>+ Ajouter un article à la fin</button>
 
+          <h2 style={{ marginTop: 16 }}>Tampon & signature</h2>
+          <div className="checks">
+            <label className="chk"><input type="checkbox" checked={!!S.tampon} onChange={(e) => up({ tampon: e.target.checked })} /> Tamponner</label>
+            <label className="chk"><input type="checkbox" checked={!!S.signer} onChange={(e) => up({ signer: e.target.checked })} /> Signer</label>
+          </div>
+          {S.signer ? <p className="sub">La signature porte la date du document ({sigDate(S.date)}).</p> : null}
+
           <h2 style={{ marginTop: 16 }}>Totaux & modalités</h2>
           <div className="fld"><label htmlFor="reg">Régime fiscal</label>
             <select id="reg" value={S.regime} onChange={(e) => up({ regime: e.target.value })}>
@@ -608,6 +619,13 @@ export default function Page() {
               <div className="tee">Montant non assujetti à la TVA — régime de la Taxe d'État de l'Entreprenant (TEE).</div>
             ) : null}
 
+            {S.tampon || S.signer ? (
+              <div className={"visa" + (S.tampon ? " t" : "") + (S.signer ? " s" : "")}>
+                {S.tampon ? <img className="v-tampon" src="/tampon.png" alt="Tampon ECO PUMP AFRIK" /> : null}
+                {S.signer ? <img className="v-sign" src="/signature.png" alt="Signature" /> : null}
+                {S.signer ? <span className="v-date">{sigDate(S.date)}</span> : null}
+              </div>
+            ) : null}
             <div className="spacer" />
             <div className="docfoot">
               <div className="footlogo"><img src="/logo.png" alt="" /></div>
