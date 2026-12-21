@@ -578,6 +578,11 @@ export default function Page() {
         {/* ========== Document A4 ========== */}
         <section className="stage" aria-label="Aperçu du document">
           <article className="paper">
+            {/* Tableau d'impression : l'en-tête et le pied vides se répètent sur chaque page
+                pour réserver la place des marges et du pied de page fixe (logo + mentions). */}
+            <table className="pw"><thead><tr><td><div className="pw-top" /></td></tr></thead>
+            <tfoot><tr><td><div className="pw-bot" /></td></tr></tfoot>
+            <tbody><tr><td>
             <div className="topdate">{frDate(S.date)} {stampTime}</div>
 
             <div className="phead">
@@ -657,11 +662,14 @@ export default function Page() {
               </div>
             </div>
 
+            </td></tr>
+            {/* ligne à part (montant en lettres + TEE + tampon/signature) :
+                le navigateur ne la coupe pas entre deux pages, elle change de page d'un bloc */}
+            <tr className="visarow"><td>
             <div className="lettres">{lettres}</div>
             {isTEE ? (
               <div className="tee">Montant non assujetti à la TVA — régime de la Taxe d'État de l'Entreprenant (TEE).</div>
             ) : null}
-
             {S.tampon || S.signer ? (
               <div className={"visa" + (S.tampon ? " t" : "") + (S.signer ? " s" : "")}>
                 {S.tampon ? <img className="v-tampon" src="/tampon.png" alt="Tampon ECO PUMP AFRIK" /> : null}
@@ -669,6 +677,8 @@ export default function Page() {
                 {S.signer ? <span className="v-date">{sigDate(S.date)}</span> : null}
               </div>
             ) : null}
+            </td></tr>
+            </tbody></table>
             <div className="spacer" />
             <div className="docfoot">
               <div className="footlogo"><img src="/logo.png" alt="" /></div>

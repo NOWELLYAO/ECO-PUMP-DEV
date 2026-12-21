@@ -133,7 +133,9 @@ table.lines td{padding:4px 8px;border-bottom:1px solid #eef3f7;vertical-align:to
   .wrap{display:block;padding:0;margin:0;max-width:none}
   .stage{overflow:visible;display:block}
   /* pied de page FIXE en bas de chaque page imprimée (logo + mentions), robuste aux marges */
-  .paper{box-shadow:none;width:auto;min-height:auto;margin:0;padding:12mm 12mm 32mm}
+  .paper{box-shadow:none;width:auto;min-height:auto;margin:0;padding:0 12mm}
+  .pw-top{height:12mm}   /* marge haute de chaque page */
+  .pw-bot{height:31mm}   /* place du pied de page fixe sur chaque page */
   .spacer{display:none}
   .docfoot{position:fixed;left:0;right:0;bottom:0;padding:0 12mm 8mm;background:#fff}
   .footlogo{margin-top:0}
@@ -174,15 +176,19 @@ table.lines td{padding:4px 8px;border-bottom:1px solid #eef3f7;vertical-align:to
 .checks{display:flex;gap:10px;margin-bottom:8px}
 .chk{flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel-2);border-radius:9px;padding:9px 11px;font-weight:700;cursor:pointer}
 .chk input{width:18px;height:18px;accent-color:var(--brand)}
-.visa{position:relative;align-self:flex-end;width:78mm;margin:6mm 4mm 0 0;break-inside:avoid}
-.visa.t{height:36mm}
-.visa.s{height:34mm}
-.visa.t.s{height:64mm}
-.v-tampon{position:absolute;top:0;right:0;width:70mm;mix-blend-mode:multiply}
-.v-sign{position:absolute;right:6mm;width:68mm;mix-blend-mode:multiply;top:0}
-.visa.t .v-sign{top:29mm}
+.pw{width:100%;border-collapse:collapse;border-spacing:0}
+.pw>thead>tr>td,.pw>tfoot>tr>td,.pw>tbody>tr>td{padding:0;border:0}
+.visarow{break-inside:avoid;page-break-inside:avoid}
+@media screen{.pw-top,.pw-bot{height:0}}
+.visa{position:relative;width:72mm;margin:-15mm 4mm 0 auto;break-inside:avoid;page-break-inside:avoid}
+.visa.t{height:37mm}
+.visa.s{height:29mm}
+.visa.t.s{height:54mm}
+.v-tampon{position:absolute;top:0;right:0;width:62mm;mix-blend-mode:multiply}
+.v-sign{position:absolute;right:5mm;width:58mm;mix-blend-mode:multiply;top:0}
+.visa.t .v-sign{top:24mm}
 .v-date{position:absolute;right:4mm;bottom:2mm;font-family:'Caveat',cursive;font-size:24px;color:#3b3fa8;transform:rotate(-14deg);transform-origin:right bottom}
-@media(max-width:900px){.visa{width:60%}.v-tampon,.v-sign{width:90%}}
+@media screen and (max-width:900px){.visa{width:60%}.v-tampon,.v-sign{width:90%}}
 
 /* panneau « Mes documents » */
 .backdrop{position:fixed;inset:0;background:rgba(10,20,30,.38);z-index:40}
