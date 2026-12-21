@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import ImportDialog from "./ImportDialog";
 
 /* ====== Société ECO PUMP AFRIK (en-tête officiel) ====== */
 const COMPANY = {
@@ -175,7 +176,8 @@ export default function Page() {
   const [currentId, setCurrentId] = useState(null); // document de la bibliothèque actuellement ouvert
   const [q, setQ] = useState("");                    // recherche
   const [filt, setFilt] = useState("TOUS");          // TOUS | DEVIS | FACTURE
-  const [drawer, setDrawer] = useState(false);       // panneau « Mes documents » ouvert ?
+  const [drawer, setDrawer] = useState(false);
+  const [importOpen, setImportOpen] = useState(false); // fenêtre « Importer des lignes »       // panneau « Mes documents » ouvert ?
   const searchRef = useRef(null);
 
   useEffect(() => {
@@ -230,6 +232,17 @@ export default function Page() {
       return { ...s, items };
     });
   const addItem = () => setS((s) => ({ ...s, items: [...s.items, newItem()] }));
+  // Lignes importées d'un devis fournisseur
+  const applyImport = (items, mode, delai) => {
+    setS((s) => {
+      const keep = s.items.filter((it) => it.ref || it.desig || num(it.pu)); // ignore les lignes vides
+      const next = { ...s, items: mode === "append" ? [...keep, ...items] : items };
+      if (delai) next.modal = { ...s.modal, delai };
+      return next;
+    });
+    setImportOpen(false);
+    flashMsg(items.length + " ligne" + (items.length > 1 ? "s" : "") + " importée" + (items.length > 1 ? "s" : "") + " — vérifiez prix et quantités");
+  };
   // Insère une ligne vide juste après la ligne i (i = -1 → tout en haut)
   const insertItem = (i) =>
     setS((s) => { const items = [...s.items]; items.splice(i + 1, 0, newItem()); return { ...s, items }; });
@@ -441,6 +454,14 @@ export default function Page() {
               </div>
       </aside>
 
+      {importOpen ? (
+        <ImportDialog
+          onClose={() => setImportOpen(false)}
+          onApply={applyImport}
+          hasItems={S.items.some((it) => it.ref || it.desig || num(it.pu))}
+        />
+      ) : null}
+
       <div className="wrap">
         {/* ========== Éditeur ========== */}
         <section className="panel no-print" aria-label="Éditeur">
@@ -528,6 +549,7 @@ export default function Page() {
             ))}
           </div>
           <button className="addbtn" onClick={addItem}>+ Ajouter un article à la fin</button>
+          <button className="addbtn imp2" onClick={() => setImportOpen(true)}>📥 Importer des lignes (PDF fournisseur / texte)</button>
 
           <h2 style={{ marginTop: 16 }}>Tampon & signature</h2>
           <div className="checks">

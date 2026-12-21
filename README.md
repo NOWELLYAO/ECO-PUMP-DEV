@@ -16,6 +16,7 @@ Application web qui génère des **devis** et **factures** avec l'en-tête offic
   recherche (client, n°, référence, désignation), filtre Devis / Factures, réouverture pour modification
 - ⧉ **Dupliquer** un ancien document (nouveau n°, date du jour) et **→ Facture** pour transformer un devis en facture
 - 📷 **Image par article** (import ou glisser-déposer), réduite automatiquement et affichée sous la désignation
+- 📥 **Import de lignes** depuis un PDF fournisseur (ex. offre Grundfos) ou du texte collé : référence, désignation, quantité, prix converti € → F CFA avec coefficient de marge
 - ⤓ **Exporter / Importer** l'historique (fichier .json) pour le sauvegarder ou le passer sur un autre ordinateur
 - 🌙 Interface claire/sombre (le document reste toujours une feuille blanche)
 
